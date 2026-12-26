@@ -242,7 +242,7 @@ function settings() {
   $('#exp').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify({games})], {type:'application/json'}));
-    a.download = `spiele-sicherung-${now().slice(0, 10)}.json`; a.click();
+    a.download = `ludostash-sicherung-${now().slice(0, 10)}.json`; a.click();
   };
   $('#imp').onchange = async e => {
     try {
