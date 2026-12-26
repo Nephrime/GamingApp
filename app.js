@@ -179,7 +179,7 @@ async function submit() {
 /* Unterseiten decken alles ab, die Seite dahinter ist nicht bedienbar. */
 function page(title, html) {
   const d = $('#dlg');
-  d.innerHTML = `<div class="bar"><button class="round" data-act="close" aria-label="Zurück">‹</button><b>${title}</b><span class="spacer"></span></div><h1 tabindex="-1" autofocus>${title}</h1>${html}`;
+  d.innerHTML = `<div class="bar"><button class="round" data-act="close" aria-label="Zurück">‹</button></div><h1 tabindex="-1" autofocus>${title}</h1>${html}`;
   if (!d.open) d.showModal();
   document.documentElement.classList.add('locked');
   d.querySelector('h1').focus(); d.scrollTop = 0;
