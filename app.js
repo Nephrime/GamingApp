@@ -176,13 +176,20 @@ async function submit() {
   await save(g); leaveForm();
 }
 
-/* Scanner */
-function closeDlg() { stopScan?.(); stopScan = null; $('#dlg').close(); }
-async function scan(done) {
+/* Unterseiten decken alles ab, die Seite dahinter ist nicht bedienbar. */
+function page(title, html) {
   const d = $('#dlg');
-  d.innerHTML = `<h2>Barcode scannen</h2><video id="v" playsinline muted></video><p id="msg">Halte den Barcode ruhig vor die Kamera.</p>
-  <form id="m" class="group"><label><input id="code" inputmode="numeric" placeholder="Oder Nummer eintippen"><button class="pill">OK</button></label></form><div class="row"><button class="pill" data-act="close">Schließen</button></div>`;
+  d.innerHTML = `<div class="bar"><button class="round" data-act="close" aria-label="Zurück">‹</button><b>${title}</b><span class="spacer"></span></div><h1 tabindex="-1" autofocus>${title}</h1>${html}`;
   if (!d.open) d.showModal();
+  document.documentElement.classList.add('locked');
+  d.querySelector('h1').focus(); d.scrollTop = 0;
+}
+
+/* Scanner */
+function closeDlg() { stopScan?.(); stopScan = null; $('#dlg').close(); document.documentElement.classList.remove('locked'); }
+async function scan(done) {
+  page('Barcode scannen', `<video id="v" playsinline muted></video><p id="msg">Halte den Barcode ruhig vor die Kamera.</p>
+  <form id="m" class="group"><label><input id="code" inputmode="numeric" placeholder="Oder Nummer eintippen"><button class="pill">OK</button></label></form>`);
   let stopped = false, ctl;
   stopScan = () => { stopped = true; ctl?.stop(); };
   const found = code => { closeDlg(); done(code); };
@@ -196,11 +203,10 @@ async function scan(done) {
 const norm = c => (c || '').replace(/\D/g, '').replace(/^0+/, '');
 const byCode = code => alive().filter(g => g.id !== draft?.id && g.copies.some(c => norm(c.barcode) === norm(code)));
 function answer(code) {
-  const hits = byCode(code), d = $('#dlg');
-  d.innerHTML = (hits.length ? `<p class="big">✅ Hast du schon</p>${hits.map(g => card(g, 0)).join('')}`
+  const hits = byCode(code);
+  page('Ergebnis', (hits.length ? `<p class="big">✅ Hast du schon</p>${hits.map(g => card(g, 0)).join('')}`
     : `<p class="big">❓ Barcode nicht gespeichert</p><p>${esc(code)}</p><p>Prüfe zur Sicherheit auch den Titel.</p>`)
-    + `<div class="row"><button class="pill" id="again">Weiter scannen</button>${hits.length ? '' : '<button class="pill" id="create">Erfassen</button>'}<button class="pill" data-act="close">Schließen</button></div>`;
-  d.showModal();
+    + `<div class="row"><button class="pill" id="again">Weiter scannen</button>${hits.length ? '' : '<button class="pill" id="create">Erfassen</button>'}</div>`);
   $('#again').onclick = () => scan(answer);
   if (!hits.length) $('#create').onclick = () => { closeDlg(); startForm(null, code); };
 }
@@ -227,12 +233,11 @@ function theme() {
 function settings() {
   const mine = alive().filter(owned), value = mine.flatMap(g => g.copies).reduce((s, c) => s + (+c.price || 0), 0);
   const done = mine.length ? Math.round(mine.filter(g => g.status === 'durch').length / mine.length * 100) : 0;
-  $('#dlg').innerHTML = `<h2>Statistik</h2><p>${mine.length} Spiele · ${done} % durchgespielt · Kaufwert ${value.toFixed(2)} €</p>
+  page('Einstellungen', `<h2>Statistik</h2><p>${mine.length} Spiele · ${done} % durchgespielt · Kaufwert ${value.toFixed(2)} €</p>
   <h2>Logos</h2><div class="group">${Object.keys(MAKERS).map(n => `<label class="action">${logos()[n] ? '✓' : '+'} ${n}<input type="file" accept="image/*" data-logo="${n}" hidden></label>`).join('')}</div>
   <h2>Darstellung</h2><div class="group">${pick('theme', 'Modus', [['system','System'],['light','Hell'],['dark','Dunkel']], localStorage.theme || 'system')}</div>
   <h2>Sicherung</h2><div class="group"><button class="action" id="exp">Exportieren</button><label class="action">Sicherung einlesen<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
-  <p class="hint">Deine Daten liegen nur auf diesem Gerät.</p><div class="row"><button class="pill" data-act="close">Schließen</button></div>`;
-  $('#dlg').showModal();
+  <p class="hint">Deine Daten liegen nur auf diesem Gerät.</p>`);
   $('[name=theme]').onchange = e => { localStorage.theme = e.target.value; theme(); };
   $('#exp').onclick = () => {
     const a = document.createElement('a');
@@ -250,13 +255,12 @@ function settings() {
   };
 }
 function sortMenu() {
-  $('#dlg').innerHTML = `<h2>Sortieren nach</h2><div class="group">${Object.entries(SORTS).map(([k, t]) => `<button class="action" data-sort="${k}">${sort === k ? '✓ ' : ''}${t}</button>`).join('')}</div>`;
-  $('#dlg').showModal();
+  page('Sortieren', `<div class="group">${Object.entries(SORTS).map(([k, t]) => `<button class="action" data-sort="${k}">${sort === k ? '✓ ' : ''}${t}</button>`).join('')}</div>`);
 }
 
 /* Bedienung */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('button, .card'); if (!t) { if (e.target === $('#dlg')) closeDlg(); return; }
+  const t = e.target.closest('button, .card'); if (!t) return;
   const d = t.dataset, cardEl = t.closest('.card');
   if (d.tab) { if (draft) { collect(); if (draft.name.trim() && !confirm('Eingaben ohne Speichern verwerfen?')) return; } if (d.tab === 'neu') return startForm(); draft = null; if (d.tab === 'liste') { maker = null; filter = ''; } tab = d.tab; render(); return scrollTo(0, 0); }
   if (cardEl) {
@@ -302,7 +306,7 @@ document.addEventListener('change', async e => {
     render();
   } catch { alert('Das Foto konnte nicht gelesen werden.'); }
 });
-$('#dlg').addEventListener('cancel', () => { stopScan?.(); stopScan = null; });
+$('#dlg').addEventListener('cancel', e => { e.preventDefault(); closeDlg(); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 theme();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
