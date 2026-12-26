@@ -93,7 +93,7 @@ function render() {
     const mine = alive().filter(owned);
     if (!maker) {
       h = `<h1>Konsolen</h1><div class="chips">${[['@alle','Alle'],['@durch','Durchgespielt'],['@doppelt','Doppelt'],['@verkauf','Verkauf']].map(([k, t]) => `<button data-maker="${k}">${t}</button>`).join('')}</div>
-      <div class="tiles">${Object.entries(MAKERS).map(([n, [color, ps]]) => `<button class="tile" data-maker="${n}" style="color:${color}" aria-label="${n}">${logos()[n] ? `<img src="${esc(logos()[n])}" alt="">` : n}<small>${mine.filter(g => g.copies.some(c => ps.includes(c.platform))).length} Spiele</small></button>`).join('')}</div>`;
+      <div class="tiles">${Object.entries(MAKERS).map(([n, [color, ps]]) => `<button class="tile" data-maker="${n}" style="color:${color}" aria-label="${n}"><span class="plate">${logos()[n] ? `<img src="${esc(logos()[n])}" alt="">` : n}</span><small>${mine.filter(g => g.copies.some(c => ps.includes(c.platform))).length} Spiele</small></button>`).join('')}</div>`;
     } else {
       const special = {'@alle':['Alle Spiele', () => true], '@durch':['Durchgespielt', g => g.status === 'durch'], '@doppelt':['Doppelt', dupe], '@verkauf':['Verkauf', g => g.copies.some(c => c.forSale)]}[maker];
       const ps = special ? [] : MAKERS[maker][1];
@@ -227,15 +227,16 @@ async function setLogo(input) {
 
 /* Einstellungen und Sortierung */
 function theme() {
-  const t = localStorage.theme || 'system';
+  const t = localStorage.theme || 'schrank';
   document.documentElement.dataset.theme = t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+  $('meta[name=theme-color]').content = t === 'schrank' ? '#2a170d' : '#e8d4fb';
 }
 function settings() {
   const mine = alive().filter(owned), value = mine.flatMap(g => g.copies).reduce((s, c) => s + (+c.price || 0), 0);
   const done = mine.length ? Math.round(mine.filter(g => g.status === 'durch').length / mine.length * 100) : 0;
   page('Einstellungen', `<h2>Statistik</h2><p>${mine.length} Spiele · ${done} % durchgespielt · Kaufwert ${value.toFixed(2)} €</p>
   <h2>Logos</h2><div class="group">${Object.keys(MAKERS).map(n => `<label class="action">${logos()[n] ? '✓' : '+'} ${n}<input type="file" accept="image/*" data-logo="${n}" hidden></label>`).join('')}</div>
-  <h2>Darstellung</h2><div class="group">${pick('theme', 'Modus', [['system','System'],['light','Hell'],['dark','Dunkel']], localStorage.theme || 'system')}</div>
+  <h2>Darstellung</h2><div class="group">${pick('theme', 'Modus', [['schrank','Alter Schrank'],['system','System'],['light','Hell'],['dark','Dunkel']], localStorage.theme || 'schrank')}</div>
   <h2>Sicherung</h2><div class="group"><button class="action" id="exp">Exportieren</button><label class="action">Sicherung einlesen<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
   <p class="hint">Deine Daten liegen nur auf diesem Gerät.</p>`);
   $('[name=theme]').onchange = e => { localStorage.theme = e.target.value; theme(); };
