@@ -11,7 +11,7 @@ const MAKERS = {
   Sega:['#1d5fb8',['Mega Drive','Dreamcast','Saturn','Master System','Game Gear']],
   Atari:['#c4620c',['Atari 2600','Atari 7800','Jaguar','Lynx']],
   Commodore:['#3459c7',['C64','VC 20']], Amiga:['#8f1d22',['Amiga','Amiga CD32']], 'Neo Geo':['#b91c1c',['Neo Geo','Neo Geo Pocket']],
-  Panasonic:['#1e40af',['3DO']], Odyssey:['#7c5c12',['Odyssey','Odyssey²']], 'PC & Andere':['#555560',['PC','Andere']]};
+  Panasonic:['#1e40af',['3DO']], 'CD-i':['#5b6470',['CD-i']], WonderSwan:['#c4001d',['WonderSwan','WonderSwan Color']], Odyssey:['#7c5c12',['Odyssey','Odyssey²']], 'PC & Andere':['#555560',['PC','Andere']]};
 const PLATFORMS = Object.values(MAKERS).flatMap(m => m[1]);
 let db, games = [], stopScan = null, draft = null;
 let tab = 'next', seg = 'spielen', maker = null, filter = '', query = '', sort = 'name';
