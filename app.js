@@ -79,7 +79,7 @@ function render() {
   if (tab === 'neu') return renderForm();
   const gear = `<button class="round" data-act="settings" aria-label="Einstellungen">${I.gear}</button>`;
   const sortBtn = `<button class="round" data-act="sort" aria-label="Sortieren">${I.sort}</button>`;
-  $('#top').innerHTML = `<div class="bar">${maker && tab === 'liste' ? '<button class="round" data-act="back" aria-label="Zurück">‹</button>' : gear}${sortBtn}</div>`;
+  $('#top').innerHTML = `<div class="bar">${maker && tab === 'liste' ? '<button class="round" data-act="back" aria-label="Zurück">‹</button>' : gear}${maker === '@geraete' && tab === 'liste' ? '' : sortBtn}</div>`;
   let h = '';
   if (tab === 'next') {
     h = `<h1>Next</h1>${reminder()}<div class="seg">${[['spielen','Spielen'],['wunsch','Wunschliste'],['pile','Pile of Shame']].map(([k, t]) => `<button data-seg="${k}" class="${seg === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
@@ -92,9 +92,10 @@ function render() {
   } else if (tab === 'liste') {
     const mine = alive().filter(owned);
     if (!maker) {
-      h = `<h1>Konsolen</h1><div class="chips">${[['@alle','Alle'],['@durch','Durchgespielt'],['@doppelt','Doppelt'],['@verkauf','Verkauf']].map(([k, t]) => `<button data-maker="${k}">${t}</button>`).join('')}</div>
+      h = `<h1>Konsolen</h1><div class="chips"><button data-maker="@geraete">Geräte (${liveItems().length})</button>${[['@alle','Alle'],['@durch','Durchgespielt'],['@doppelt','Doppelt'],['@verkauf','Verkauf']].map(([k, t]) => `<button data-maker="${k}">${t}</button>`).join('')}</div>
       <div class="tiles">${Object.entries(MAKERS).map(([n, [color, ps]]) => `<button class="tile" data-maker="${n}" style="color:${color}" aria-label="${n}"><span class="plate">${logos()[n] ? `<img src="${esc(logos()[n])}" alt="">` : n}</span><small>${mine.filter(g => g.copies.some(c => ps.includes(c.platform))).length} Spiele</small></button>`).join('')}</div>`;
-    } else {
+    } else if (maker === '@geraete') h = itemList();
+    else {
       const special = {'@alle':['Alle Spiele', () => true], '@durch':['Durchgespielt', g => g.status === 'durch'], '@doppelt':['Doppelt', dupe], '@verkauf':['Verkauf', g => g.copies.some(c => c.forSale)]}[maker];
       const ps = special ? [] : MAKERS[maker][1];
       const list = mine.filter(special ? special[1] : g => g.copies.some(c => filter ? c.platform === filter : ps.includes(c.platform)));
@@ -103,6 +104,59 @@ function render() {
     }
   } else h = `<h1>Suche</h1><div id="results">${results()}</div><div class="search"><input id="q" type="search" placeholder="Name oder Konsole" value="${esc(query)}"><button class="round" data-act="check" aria-label="Barcode prüfen">${I.scan}</button></div>`;
   $('#view').innerHTML = h;
+}
+
+/* Geräte (Konsolen, Zubehör, Figuren): eigene Datenbank, damit die Spiele-Datenbank unverändert bleibt
+   und eine ältere App-Version sie weiterhin öffnen kann. */
+let idb, items = [];
+const KINDS = ['Konsole', 'Zubehör', 'amiibo'], BOXES = ['Mit Karton', 'Ohne Karton'];
+function openItems() {
+  const r = indexedDB.open('geraete', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('items', {keyPath:'id'});
+  return req(r);
+}
+function putItems(list) {
+  return new Promise((ok, no) => {
+    const t = idb.transaction('items', 'readwrite');
+    list.forEach(x => t.objectStore('items').put(x));
+    t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error);
+  });
+}
+const loadItems = async () => { items = await req(idb.transaction('items').objectStore('items').getAll()); };
+const liveItems = () => items.filter(x => !x.deletedAt);
+
+function itemList() {
+  const all = liveItems().sort((a, b) => a.name.localeCompare(b.name, 'de') || (a.edition || '').localeCompare(b.edition || '', 'de'));
+  return `<h1>Geräte</h1><div class="group"><button class="action" data-act="additem">+ Gerät hinzufügen</button></div>`
+    + (all.length ? KINDS.map(k => {
+      const l = all.filter(x => (KINDS.includes(x.kind) ? x.kind : KINDS[0]) === k);
+      return l.length ? `<h2>${k === 'Konsole' ? 'Konsolen' : k} (${l.length})</h2>` + l.map(x => `<div class="card" data-gid="${esc(x.id)}">${x.photo ? `<img src="${esc(x.photo)}" alt="">` : '<div class="ph"></div>'}
+        <div class="info"><b>${esc(x.name)}</b>${x.edition ? `<small>${esc(x.edition)}</small>` : ''}<small>${esc(x.box)}</small></div></div>`).join('') : '';
+    }).join('') : empty('list', 'Keine Geräte', 'Hier kommen Konsolen, Zubehör und Figuren hin.'));
+}
+function itemPage(id) {
+  const x = items.find(i => i.id === id) || {id:uid(), name:'', edition:'', kind:'Konsole', box:'Ohne Karton', notes:'', photo:null, createdAt:now(), isNew:true};
+  let photo = x.photo;
+  const preview = () => photo ? `<img src="${esc(photo)}" alt="Foto">` : 'Foto';
+  page(x.isNew ? 'Neues Gerät' : 'Gerät', `<form id="g"><div class="group"><div class="photos"><div class="photo" id="gprev">${preview()}</div></div>
+    <label class="action">${I.camera}Foto wählen<input type="file" accept="image/*" id="gphoto" hidden></label></div>
+    <h2>Angaben</h2><div class="group">${field('name', 'Name', 'text', x)}${field('edition', 'Edition / Farbe', 'text', x)}
+    ${pick('kind', 'Art', same(KINDS), x.kind)}${pick('box', 'Umfang', same(BOXES), x.box)}
+    <label><textarea name="notes" placeholder="Notizen" aria-label="Notizen">${esc(x.notes)}</textarea></label></div>
+    <div class="row"><button class="pill">Speichern</button></div>
+    ${x.isNew ? '' : '<button type="button" class="danger" id="gdel">Gerät löschen</button>'}</form>`);
+  const store = async extra => {
+    const {isNew, ...item} = x, f = $('#g').elements;
+    for (const k of ['name', 'edition', 'kind', 'box', 'notes']) item[k] = f.namedItem(k).value.trim();
+    if (!item.name) return alert('Bitte gib einen Namen ein.');
+    try { await putItems([{...item, photo, ...extra, updatedAt:now()}]); } catch (e) { return alert('Speichern fehlgeschlagen: ' + e); }
+    await loadItems(); closeDlg(); render();
+  };
+  $('#gphoto').onchange = async e => {
+    try { photo = await shrink(e.target.files[0]); $('#gprev').innerHTML = preview(); } catch { alert('Das Foto konnte nicht gelesen werden.'); }
+  };
+  $('#g').onsubmit = e => { e.preventDefault(); store(); };
+  if (!x.isNew) $('#gdel').onclick = () => { if (confirm(`„${x.name}“ wirklich löschen?`)) store({deletedAt:now()}); };
 }
 
 /* Formular */
@@ -228,11 +282,11 @@ async function setLogo(input) {
 /* Sicherung: Erinnerung, wenn seit der letzten Sicherung genug geändert wurde. */
 const REMIND_DAYS = 14, REMIND_CHANGES = 10, SNOOZE_DAYS = 3;
 const days = iso => Math.floor((Date.now() - new Date(iso)) / 864e5);
-const changed = () => games.filter(g => !localStorage.lastBackup || g.updatedAt > localStorage.lastBackup).length;
+const changed = () => [...games, ...items].filter(g => !localStorage.lastBackup || g.updatedAt > localStorage.lastBackup).length;
 function due() {
   const n = changed(), last = localStorage.lastBackup;
   if (!n || Date.now() < +(localStorage.backupSnooze || 0)) return false;
-  return last ? n >= REMIND_CHANGES || days(last) >= REMIND_DAYS : alive().length > 0;
+  return last ? n >= REMIND_CHANGES || days(last) >= REMIND_DAYS : alive().length + liveItems().length > 0;
 }
 function lastText() {
   const last = localStorage.lastBackup;
@@ -244,7 +298,7 @@ const reminder = () => due() ? `<div class="remind"><b>Zeit für eine Sicherung<
 /* iPhone: Teilen-Menü („In Dateien sichern“). Sonst normaler Download. */
 async function backup() {
   const stamp = now(), name = `ludostash-sicherung-${stamp.slice(0, 10)}.json`;
-  const file = new File([JSON.stringify({games, logos:logos()})], name, {type:'application/json'});
+  const file = new File([JSON.stringify({games, consoles:items, logos:logos()})], name, {type:'application/json'});
   let shared = false;
   if (navigator.canShare?.({files:[file]})) {
     try { await navigator.share({files:[file]}); shared = true; }
@@ -280,13 +334,19 @@ function settings() {
     try {
       const file = JSON.parse(await e.target.files[0].text()), data = file.games;
       if (!Array.isArray(data) || !data.every(g => g.id && typeof g.name === 'string' && Array.isArray(g.copies) && STATUS[g.status] && typeof g.createdAt === 'string')) throw 0;
+      /* Geräte gibt es erst in neueren Sicherungen. */
+      const things = file.consoles || [];
+      if (!Array.isArray(things) || !things.every(x => x.id && typeof x.name === 'string' && typeof x.createdAt === 'string')) throw 0;
+      const had = new Map(items.map(x => [x.id, x.updatedAt]));
+      const newer = things.filter(x => !had.has(x.id) || x.updatedAt > had.get(x.id));
       const have = new Map(games.map(g => [g.id, g.updatedAt]));
       const fresh = data.filter(g => !have.has(g.id) || g.updatedAt > have.get(g.id));
       await put(fresh);
+      await putItems(newer); await loadItems();
       /* Logos nur ergänzen, vorhandene bleiben. Ältere Sicherungen haben keine. */
       const extra = Object.entries(file.logos || {}).filter(([k, v]) => MAKERS[k] && String(v).startsWith('data:image/'));
       try { if (extra.length) localStorage.logos = JSON.stringify({...Object.fromEntries(extra), ...logos()}); } catch {}
-      await load(); closeDlg(); alert(`${fresh.length} Einträge übernommen.`);
+      await load(); closeDlg(); alert(`${fresh.length + newer.length} Einträge übernommen.`);
     } catch { alert('Diese Datei ist keine gültige Sicherung.'); }
   };
 }
@@ -299,6 +359,8 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('button, .card'); if (!t) return;
   const d = t.dataset, cardEl = t.closest('.card');
   if (d.tab) { if (draft) { collect(); if (draft.name.trim() && !confirm('Eingaben ohne Speichern verwerfen?')) return; } if (d.tab === 'neu') return startForm(); draft = null; if (d.tab === 'liste') { maker = null; filter = ''; } tab = d.tab; render(); return scrollTo(0, 0); }
+  if (d.gid) return itemPage(d.gid);
+  if (d.act === 'additem') return itemPage();
   if (cardEl) {
     const g = games.find(x => x.id === cardEl.dataset.id);
     if ('star' in d) { await save({...g, next:g.next == null ? Date.now() : null}); if ($('#dlg').open) closeDlg(); return; }
@@ -349,4 +411,4 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 theme();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 navigator.storage?.persist?.();
-open().then(d => { db = d; return load(); }).catch(e => alert('Speicher nicht verfügbar: ' + e));
+Promise.all([open(), openItems()]).then(async ([d, g]) => { db = d; idb = g; await loadItems(); return load(); }).catch(e => alert('Speicher nicht verfügbar: ' + e));
