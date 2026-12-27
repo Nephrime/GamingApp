@@ -327,9 +327,10 @@ function settings() {
   page('Einstellungen', `<h2>Statistik</h2><p>${mine.length} Spiele · ${done} % durchgespielt · Kaufwert ${value.toFixed(2)} €</p>
   <h2>Logos</h2><div class="group">${Object.keys(MAKERS).map(n => `<label class="action">${logos()[n] ? '✓' : '+'} ${n}<input type="file" accept="image/*" data-logo="${n}" hidden></label>`).join('')}</div>
   <h2>Darstellung</h2><div class="group">${pick('theme', 'Modus', [['schrank','Alter Schrank'],['system','System'],['light','Hell'],['dark','Dunkel']], localStorage.theme || 'schrank')}</div>
+  ${syncSection()}
   <h2>Sicherung</h2><div class="group"><button class="action" id="exp">Exportieren</button><label class="action">Sicherung einlesen<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
   <p class="hint" id="last">${lastText()}</p>
-  <p class="hint">Deine Daten liegen nur auf diesem Gerät. Speichere die Sicherung außerhalb der App, z. B. in iCloud Drive.</p>`);
+  <p class="hint">Der Sync ersetzt keine Sicherung. Speichere sie außerhalb der App, z. B. in iCloud Drive.</p>`);
   $('[name=theme]').onchange = e => { localStorage.theme = e.target.value; theme(); };
   $('#exp').onclick = backup;
   $('#imp').onchange = async e => {
@@ -415,4 +416,4 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 theme();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 navigator.storage?.persist?.();
-Promise.all([open(), openItems()]).then(async ([d, g]) => { db = d; idb = g; await loadItems(); return load(); }).catch(e => alert('Speicher nicht verfügbar: ' + e));
+const ready = Promise.all([open(), openItems()]).then(async ([d, g]) => { db = d; idb = g; await loadItems(); return load(); }).catch(e => alert('Speicher nicht verfügbar: ' + e));
