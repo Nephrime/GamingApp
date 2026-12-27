@@ -49,6 +49,8 @@ const I = {
   sort:icon('<circle cx="12" cy="12" r="10"/><path d="M9 17V7l-2.5 3M15 7v10l2.5-3"/>'),
   scan:icon('<path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M8 8v8M11 8v8M13.5 8v8M16 8v8"/>')};
 const SORTS = {name:'Name', year:'Erscheinungsjahr', rating:'Bewertung', date:'Zuletzt hinzugefügt'};
+const SHELFSORTS = {count:'Anzahl der Spiele', name:'Alphabetisch'};
+const shelfSort = () => localStorage.shelfSort === 'name' ? 'name' : 'count';
 const sorted = l => l.sort((a, b) => sort === 'year' ? (b.releaseYear || 0) - (a.releaseYear || 0) : sort === 'rating' ? (b.rating || 0) - (a.rating || 0)
   : sort === 'date' ? b.createdAt.localeCompare(a.createdAt) : a.name.localeCompare(b.name, 'de'));
 const queue = () => alive().filter(g => g.next != null).sort((a, b) => a.next - b.next);
@@ -93,7 +95,7 @@ function render() {
     const mine = alive().filter(owned);
     if (!maker) {
       h = `<h1>Konsolen</h1><div class="chips"><button data-maker="@geraete">Geräte (${liveItems().length})</button>${[['@alle','Alle'],['@durch','Durchgespielt'],['@doppelt','Doppelt'],['@verkauf','Verkauf']].map(([k, t]) => `<button data-maker="${k}">${t}</button>`).join('')}</div>
-      <div class="tiles">${Object.entries(MAKERS).map(([n, [color, ps]]) => [n, color, mine.filter(g => g.copies.some(c => ps.includes(c.platform))).length]).sort((a, b) => b[2] - a[2]).map(([n, color, count]) => `<button class="tile" data-maker="${n}" style="color:${color}" aria-label="${n}"><span class="plate">${logos()[n] ? `<img src="${esc(logos()[n])}" alt="">` : n}</span><small>${count} Spiele</small></button>`).join('')}</div>`;
+      <div class="tiles">${Object.entries(MAKERS).map(([n, [color, ps]]) => [n, color, mine.filter(g => g.copies.some(c => ps.includes(c.platform))).length]).sort((a, b) => shelfSort() === 'name' ? a[0].replace('Panasonic', '3DO').localeCompare(b[0].replace('Panasonic', '3DO'), 'de') : b[2] - a[2]).map(([n, color, count]) => `<button class="tile" data-maker="${n}" style="color:${color}" aria-label="${n}"><span class="plate">${logos()[n] ? `<img src="${esc(logos()[n])}" alt="">` : n}</span><small>${count} Spiele</small></button>`).join('')}</div>`;
     } else if (maker === '@geraete') h = itemList();
     else {
       const special = {'@alle':['Alle Spiele', () => true], '@durch':['Durchgespielt', g => g.status === 'durch'], '@doppelt':['Doppelt', dupe], '@verkauf':['Verkauf', g => g.copies.some(c => c.forSale)]}[maker];
@@ -351,7 +353,9 @@ function settings() {
   };
 }
 function sortMenu() {
-  page('Sortieren', `<div class="group">${Object.entries(SORTS).map(([k, t]) => `<button class="action" data-sort="${k}">${sort === k ? '✓ ' : ''}${t}</button>`).join('')}</div>`);
+  /* Auf der Schrank-Übersicht werden die Schränke sortiert, sonst die Spiele. */
+  const shelves = tab === 'liste' && !maker, cur = shelves ? shelfSort() : sort;
+  page('Sortieren', `<div class="group">${Object.entries(shelves ? SHELFSORTS : SORTS).map(([k, t]) => `<button class="action" data-sort="${k}">${cur === k ? '✓ ' : ''}${t}</button>`).join('')}</div>`);
 }
 
 /* Bedienung */
@@ -376,7 +380,7 @@ document.addEventListener('click', async e => {
   if (d.seg) { seg = d.seg; render(); }
   else if (d.maker) { maker = d.maker; filter = ''; render(); scrollTo(0, 0); }
   else if (d.filter !== undefined) { filter = d.filter; render(); }
-  else if (d.sort) { sort = d.sort; closeDlg(); render(); }
+  else if (d.sort) { if (tab === 'liste' && !maker) localStorage.shelfSort = d.sort; else sort = d.sort; closeDlg(); render(); }
   else if (d.scan !== undefined) {
     collect(); const c = draft.copies[+d.scan];
     scan(code => { c.barcode = code; render(); const hit = byCode(code)[0]; if (hit) alert(`Hast du schon: ${hit.name}`); });
