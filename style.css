@@ -28,6 +28,8 @@ dialog>.bar b,.spacer{min-width:52px;text-align:center}h1:focus{outline:none}.lo
 video{width:100%;border-radius:16px;background:#000}.big{font-size:23px;font-weight:700}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .tile img{display:block;max-width:72%;max-height:60px;margin:0 auto 8px}
+/* Breite Fenster (PC): so viele Kacheln nebeneinander, wie hineinpassen. */
+@media (min-width:600px){.tiles{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}}
 
 /* Design „Alter Schrank“ */
 :root[data-theme=schrank]{color-scheme:light;--fg:#2c1a0e;--mut:#6f5638;--acc:#7a3e12;--card:#f3e7c9;--line:#5a3a1826;--cream:#f4e6c4}

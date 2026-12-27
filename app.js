@@ -7,11 +7,11 @@ const STATUS = {offen:'Noch offen', laeuft:'Spiele ich', durch:'Durchgespielt', 
 const MAKERS = {
   PlayStation:['#2563c9',['PS5','PS4','PS3','PS2','PS1','PSP','PS Vita']],
   Xbox:['#1f8a3b',['Xbox Series X|S','Xbox One','Xbox 360','Xbox']],
-  Nintendo:['#d5282f',['Switch 2','Switch','Wii U','Wii','GameCube','N64','SNES','NES','3DS','DS','Game Boy']],
-  Sega:['#1d5fb8',['Mega Drive','Dreamcast','Saturn','Master System','Game Gear']],
-  Atari:['#c4620c',['Atari 2600','Atari 7800','Jaguar','Lynx']],
-  Commodore:['#3459c7',['C64','VC 20']], Amiga:['#8f1d22',['Amiga','Amiga CD32']], 'Neo Geo':['#b91c1c',['Neo Geo','Neo Geo Pocket']],
-  Panasonic:['#1e40af',['3DO']], 'CD-i':['#5b6470',['CD-i']], WonderSwan:['#c4001d',['WonderSwan','WonderSwan Color']], Odyssey:['#7c5c12',['Odyssey','Odyssey²']], 'PC & Andere':['#555560',['PC','Andere']]};
+  Nintendo:['#d5282f',['Switch 2','Switch','Wii U','Wii','GameCube','N64','SNES','NES','3DS','DS','Game Boy','Game Boy Color','Game Boy Advance','Virtual Boy','Game & Watch']],
+  Sega:['#1d5fb8',['Mega Drive','Dreamcast','Saturn','Master System','Game Gear','SG-1000','Mega-CD','32X','Pico']],
+  Atari:['#c4620c',['Atari 2600','Atari 7800','Jaguar','Lynx','Atari 5200','Atari XEGS','Jaguar CD']],
+  Commodore:['#3459c7',['C64','VC 20','C16','C128','C64 GS']], Amiga:['#8f1d22',['Amiga','Amiga CD32','Amiga CDTV']], 'Neo Geo':['#b91c1c',['Neo Geo','Neo Geo Pocket','Neo Geo CD','Neo Geo Pocket Color']],
+  Panasonic:['#1e40af',['3DO']], 'CD-i':['#5b6470',['CD-i']], WonderSwan:['#c4001d',['WonderSwan','WonderSwan Color','SwanCrystal']], Odyssey:['#7c5c12',['Odyssey','Odyssey²']], NEC:['#a3195b',['PC Engine','PC Engine CD','TurboGrafx-16','SuperGrafx','PC-FX']], 'PC & Andere':['#555560',['PC','Andere']]};
 const PLATFORMS = Object.values(MAKERS).flatMap(m => m[1]);
 let db, games = [], stopScan = null, draft = null;
 let tab = 'next', seg = 'spielen', maker = null, filter = '', query = '', sort = 'name';
@@ -51,6 +51,28 @@ const I = {
 const SORTS = {name:'Name', year:'Erscheinungsjahr', rating:'Bewertung', date:'Zuletzt hinzugefügt'};
 const SHELFSORTS = {count:'Anzahl der Spiele', name:'Alphabetisch'};
 const shelfSort = () => localStorage.shelfSort === 'name' ? 'name' : 'count';
+/* Erscheinungsjahr der Konsolen (für die Sortierung nach Alter). */
+const YEARS = {PS5:2020,PS4:2013,PS3:2006,PS2:2000,PS1:1994,PSP:2004,'PS Vita':2011,'Xbox Series X|S':2020,'Xbox One':2013,'Xbox 360':2005,Xbox:2001,
+  'Switch 2':2025,Switch:2017,'Wii U':2012,Wii:2006,GameCube:2001,N64:1996,SNES:1990,NES:1983,'3DS':2011,DS:2004,'Game Boy':1989,
+  'Mega Drive':1988,Dreamcast:1998,Saturn:1994,'Master System':1985,'Game Gear':1990,'Atari 2600':1977,'Atari 7800':1986,Jaguar:1993,Lynx:1989,
+  C64:1982,'VC 20':1980,Amiga:1985,'Amiga CD32':1993,'Neo Geo':1990,'Neo Geo Pocket':1998,'3DO':1993,'CD-i':1991,WonderSwan:1999,'WonderSwan Color':2000,Odyssey:1972,'Odyssey²':1978,
+  'Game Boy Color':1998,'Game Boy Advance':2001,'Virtual Boy':1995,'Game & Watch':1980,'SG-1000':1983,'Mega-CD':1991,'32X':1994,Pico:1993,
+  'Atari 5200':1982,'Atari XEGS':1987,'Jaguar CD':1995,C16:1984,C128:1985,'C64 GS':1990,'Amiga CDTV':1991,'Neo Geo CD':1994,'Neo Geo Pocket Color':1999,SwanCrystal:2002,
+  'PC Engine':1987,'PC Engine CD':1988,'TurboGrafx-16':1989,SuperGrafx:1989,'PC-FX':1994};
+const CONSOLESORTS = {new:'Neueste zuerst', old:'Älteste zuerst', az:'Name A–Z', za:'Name Z–A', many:'Meiste Spiele', few:'Wenigste Spiele'};
+const consoleSort = () => CONSOLESORTS[localStorage.consoleSort] ? localStorage.consoleSort : 'new';
+const byName = (a, b) => a.localeCompare(b, 'de', {numeric:true});
+/* Konsolen-Ebene gibt es nur bei Herstellern mit mehr als einer Konsole. */
+const consoleLevel = () => tab === 'liste' && MAKERS[maker]?.[1].length > 1 && !filter;
+function consoleList(mine) {
+  const count = p => mine.filter(g => g.copies.some(c => c.platform === p)).length, how = consoleSort();
+  const age = p => YEARS[p] ?? (how === 'old' ? 9999 : 0);
+  const order = {new:(a, b) => age(b) - age(a), old:(a, b) => age(a) - age(b), az:byName, za:(a, b) => byName(b, a),
+    many:(a, b) => count(b) - count(a) || byName(a, b), few:(a, b) => count(a) - count(b) || byName(a, b)}[how];
+  const [color, ps] = MAKERS[maker];
+  return `<h1>${maker}</h1><div class="chips"><button data-filter="*">Alle ${maker === 'PC & Andere' ? '' : maker + '-'}Spiele</button></div>
+    <div class="tiles">${[...ps].sort(order).map(p => `<button class="tile" data-filter="${esc(p)}" style="color:${color}"><span class="plate">${logos()['p:' + p] ? `<img src="${esc(logos()['p:' + p])}" alt="${esc(p)}">` : esc(p)}</span><small>${count(p)} Spiele</small></button>`).join('')}</div>`;
+}
 const sorted = l => l.sort((a, b) => sort === 'year' ? (b.releaseYear || 0) - (a.releaseYear || 0) : sort === 'rating' ? (b.rating || 0) - (a.rating || 0)
   : sort === 'date' ? b.createdAt.localeCompare(a.createdAt) : a.name.localeCompare(b.name, 'de'));
 const queue = () => alive().filter(g => g.next != null).sort((a, b) => a.next - b.next);
@@ -97,11 +119,12 @@ function render() {
       h = `<h1>Konsolen</h1><div class="chips"><button data-maker="@geraete">Geräte (${liveItems().length})</button>${[['@alle','Alle'],['@durch','Durchgespielt'],['@doppelt','Doppelt'],['@verkauf','Verkauf']].map(([k, t]) => `<button data-maker="${k}">${t}</button>`).join('')}</div>
       <div class="tiles">${Object.entries(MAKERS).map(([n, [color, ps]]) => [n, color, mine.filter(g => g.copies.some(c => ps.includes(c.platform))).length]).sort((a, b) => shelfSort() === 'name' ? a[0].replace('Panasonic', '3DO').localeCompare(b[0].replace('Panasonic', '3DO'), 'de') : b[2] - a[2]).map(([n, color, count]) => `<button class="tile" data-maker="${n}" style="color:${color}" aria-label="${n}"><span class="plate">${logos()[n] ? `<img src="${esc(logos()[n])}" alt="">` : n}</span><small>${count} Spiele</small></button>`).join('')}</div>`;
     } else if (maker === '@geraete') h = itemList();
+    else if (consoleLevel()) h = consoleList(mine);
     else {
       const special = {'@alle':['Alle Spiele', () => true], '@durch':['Durchgespielt', g => g.status === 'durch'], '@doppelt':['Doppelt', dupe], '@verkauf':['Verkauf', g => g.copies.some(c => c.forSale)]}[maker];
       const ps = special ? [] : MAKERS[maker][1];
-      const list = mine.filter(special ? special[1] : g => g.copies.some(c => filter ? c.platform === filter : ps.includes(c.platform)));
-      h = `<h1>${special ? special[0] : maker}</h1>${special ? '' : `<div class="chips">${['', ...ps].map(p => `<button data-filter="${esc(p)}" class="${filter === p ? 'on' : ''}">${esc(p || 'Alle')}</button>`).join('')}</div>`}`
+      const list = mine.filter(special ? special[1] : g => g.copies.some(c => filter && filter !== '*' ? c.platform === filter : ps.includes(c.platform)));
+      h = `<h1>${special ? special[0] : maker}</h1>${special ? '' : `<div class="chips">${(ps.length > 1 ? ['*', ...ps] : ps).map(p => `<button data-filter="${esc(p)}" class="${filter === p ? 'on' : ''}">${esc(p === '*' ? 'Alle' : p)}</button>`).join('')}</div>`}`
         + cards(sorted(list), empty('list', 'Keine Spiele', 'Hier ist noch nichts.'));
     }
   } else h = `<h1>Suche</h1><div id="results">${results()}</div><div class="search"><input id="q" type="search" placeholder="Name oder Konsole" value="${esc(query)}"><button class="round" data-act="check" aria-label="Barcode prüfen">${I.scan}</button></div>`;
@@ -267,8 +290,29 @@ function answer(code) {
   if (!hits.length) $('#create').onclick = () => { closeDlg(); startForm(null, code); };
 }
 
-/* Eigene Logos: PNG behält den transparenten Hintergrund, bleibt nur auf dem Gerät. */
-const logos = () => JSON.parse(localStorage.logos || '{}');
+/* Eigene Logos: PNG behält den transparenten Hintergrund, bleibt privat (nicht im Repository).
+   Sie liegen in IndexedDB, weil für viele Logos der Platz in localStorage nicht reicht.
+   Schlüssel: Herstellername, oder 'p:' + Konsolenname. */
+let ldb, logoCache = {};
+const logos = () => logoCache;
+const isLogo = k => !!MAKERS[k] || (k.startsWith('p:') && PLATFORMS.includes(k.slice(2)));
+function saveLogos(entries) {
+  return new Promise((ok, no) => {
+    const t = ldb.transaction('logos', 'readwrite');
+    for (const [k, v] of Object.entries(entries)) t.objectStore('logos').put(v, k);
+    t.oncomplete = () => { Object.assign(logoCache, entries); ok(); }; t.onerror = t.onabort = () => no(t.error);
+  });
+}
+async function openLogos() {
+  const r = indexedDB.open('logos', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('logos');
+  ldb = await req(r);
+  const store = ldb.transaction('logos').objectStore('logos');
+  const [keys, values] = await Promise.all([req(store.getAllKeys()), req(store.getAll())]);
+  logoCache = Object.fromEntries(keys.map((k, i) => [k, values[i]]));
+  /* Alte Logos übernehmen; erst danach am alten Ort löschen. */
+  if (localStorage.logos) { await saveLogos({...JSON.parse(localStorage.logos), ...logoCache}); delete localStorage.logos; }
+}
 async function setLogo(input) {
   try {
     const url = URL.createObjectURL(input.files[0]), img = new Image();
@@ -276,8 +320,8 @@ async function setLogo(input) {
     const w = img.naturalWidth || 300, h = img.naturalHeight || 300, k = Math.min(1, 320 / Math.max(w, h));
     const c = Object.assign(document.createElement('canvas'), {width:w * k, height:h * k});
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    localStorage.logos = JSON.stringify({...logos(), [input.dataset.logo]:c.toDataURL('image/png')});
-    input.parentElement.firstChild.textContent = '✓ ' + input.dataset.logo; render();
+    await saveLogos({[input.dataset.logo]:c.toDataURL('image/png')});
+    input.parentElement.firstChild.textContent = '✓ ' + input.dataset.name; render();
   } catch { alert('Das Logo konnte nicht gespeichert werden.'); }
 }
 
@@ -325,7 +369,7 @@ function settings() {
   const mine = alive().filter(owned), value = mine.flatMap(g => g.copies).reduce((s, c) => s + (+c.price || 0), 0);
   const done = mine.length ? Math.round(mine.filter(g => g.status === 'durch').length / mine.length * 100) : 0;
   page('Einstellungen', `<h2>Statistik</h2><p>${mine.length} Spiele · ${done} % durchgespielt · Kaufwert ${value.toFixed(2)} €</p>
-  <h2>Logos</h2><div class="group">${Object.keys(MAKERS).map(n => `<label class="action">${logos()[n] ? '✓' : '+'} ${n}<input type="file" accept="image/*" data-logo="${n}" hidden></label>`).join('')}</div>
+  <h2>Bilder</h2><div class="group"><button class="action" data-act="logos">Logos ›</button></div>
   <h2>Darstellung</h2><div class="group">${pick('theme', 'Modus', [['schrank','Alter Schrank'],['system','System'],['light','Hell'],['dark','Dunkel']], localStorage.theme || 'schrank')}</div>
   ${syncSection()}
   <h2>Sicherung</h2><div class="group"><button class="action" id="exp">Exportieren</button><label class="action">Sicherung einlesen<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
@@ -347,16 +391,23 @@ function settings() {
       await put(fresh);
       await putItems(newer); await loadItems();
       /* Logos nur ergänzen, vorhandene bleiben. Ältere Sicherungen haben keine. */
-      const extra = Object.entries(file.logos || {}).filter(([k, v]) => MAKERS[k] && String(v).startsWith('data:image/'));
-      try { if (extra.length) localStorage.logos = JSON.stringify({...Object.fromEntries(extra), ...logos()}); } catch {}
+      const extra = Object.entries(file.logos || {}).filter(([k, v]) => isLogo(k) && String(v).startsWith('data:image/'));
+      try { await saveLogos(Object.fromEntries(extra.filter(([k]) => !logos()[k]))); } catch {}
       await load(); closeDlg(); alert(`${fresh.length + newer.length} Einträge übernommen.`);
     } catch { alert('Diese Datei ist keine gültige Sicherung.'); }
   };
 }
+function logoPage() {
+  const row = (key, name) => `<label class="action">${logos()[key] ? '✓' : '+'} ${esc(name)}<input type="file" accept="image/*" data-logo="${esc(key)}" data-name="${esc(name)}" hidden></label>`;
+  page('Logos', `<p class="hint">✓ = Logo vorhanden. Antippen zum Hinzufügen oder Ersetzen.</p>` + Object.entries(MAKERS).map(([n, [, ps]]) =>
+    `<h2>${n}</h2><div class="group">${row(n, ps.length > 1 ? 'Hersteller-Logo' : 'Logo')}${ps.length > 1 ? ps.map(p => row('p:' + p, p)).join('') : ''}</div>`).join(''));
+  /* Zurück führt wieder zu den Einstellungen. */
+  $('#dlg [data-act=close]').dataset.act = 'settings';
+}
 function sortMenu() {
   /* Auf der Schrank-Übersicht werden die Schränke sortiert, sonst die Spiele. */
-  const shelves = tab === 'liste' && !maker, cur = shelves ? shelfSort() : sort;
-  page('Sortieren', `<div class="group">${Object.entries(shelves ? SHELFSORTS : SORTS).map(([k, t]) => `<button class="action" data-sort="${k}">${cur === k ? '✓ ' : ''}${t}</button>`).join('')}</div>`);
+  const shelves = tab === 'liste' && !maker, consoles = consoleLevel(), cur = consoles ? consoleSort() : shelves ? shelfSort() : sort;
+  page('Sortieren', `<div class="group">${Object.entries(consoles ? CONSOLESORTS : shelves ? SHELFSORTS : SORTS).map(([k, t]) => `<button class="action" data-sort="${k}">${cur === k ? '✓ ' : ''}${t}</button>`).join('')}</div>`);
 }
 
 /* Bedienung */
@@ -380,8 +431,8 @@ document.addEventListener('click', async e => {
   }
   if (d.seg) { seg = d.seg; render(); }
   else if (d.maker) { maker = d.maker; filter = ''; render(); scrollTo(0, 0); }
-  else if (d.filter !== undefined) { filter = d.filter; render(); }
-  else if (d.sort) { if (tab === 'liste' && !maker) localStorage.shelfSort = d.sort; else sort = d.sort; closeDlg(); render(); }
+  else if (d.filter !== undefined) { const enter = consoleLevel(); filter = d.filter; render(); if (enter) scrollTo(0, 0); }
+  else if (d.sort) { if (consoleLevel()) localStorage.consoleSort = d.sort; else if (tab === 'liste' && !maker) localStorage.shelfSort = d.sort; else sort = d.sort; closeDlg(); render(); }
   else if (d.scan !== undefined) {
     collect(); const c = draft.copies[+d.scan];
     scan(code => { c.barcode = code; render(); const hit = byCode(code)[0]; if (hit) alert(`Hast du schon: ${hit.name}`); });
@@ -391,11 +442,12 @@ document.addEventListener('click', async e => {
   else if (d.act === 'addcopy') { collect(); draft.copies.push(newCopy()); render(); }
   else if (d.act === 'del') { if (confirm(`„${draft.name}“ wirklich löschen?`)) { const {isNew, ...g} = draft; await save({...g, deletedAt:now()}); leaveForm(); } }
   else if (d.act === 'cancel') leaveForm();
-  else if (d.act === 'back') { maker = null; filter = ''; render(); }
+  else if (d.act === 'back') { if (filter && MAKERS[maker]?.[1].length > 1) filter = ''; else { maker = null; filter = ''; } render(); }
   else if (d.act === 'check') scan(answer);
   else if (d.act === 'backup') await backup();
   else if (d.act === 'later') { localStorage.backupSnooze = Date.now() + SNOOZE_DAYS * 864e5; render(); }
   else if (d.act === 'settings') settings();
+  else if (d.act === 'logos') logoPage();
   else if (d.act === 'sort') sortMenu();
   else if (d.act === 'close') closeDlg();
 });
@@ -416,4 +468,4 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 theme();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 navigator.storage?.persist?.();
-const ready = Promise.all([open(), openItems()]).then(async ([d, g]) => { db = d; idb = g; await loadItems(); return load(); }).catch(e => alert('Speicher nicht verfügbar: ' + e));
+const ready = Promise.all([open(), openItems(), openLogos()]).then(async ([d, g]) => { db = d; idb = g; await loadItems(); return load(); }).catch(e => alert('Speicher nicht verfügbar: ' + e));

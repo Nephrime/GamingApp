@@ -130,11 +130,11 @@ async function syncLogos(state) {
   let pulled = 0;
   for (const doc of await changes('logos', '1970-01-01T00:00:00Z')) {
     const name = decodeURIComponent(doc.name.split('/').pop()), data = doc.fields.data.stringValue;
-    if (!MAKERS[name] || !data.startsWith('data:image/')) continue;
+    if (!isLogo(name) || !data.startsWith('data:image/')) continue;
     const mine = logos()[name], key = 'logos/' + name, remote = await hash(data);
     if (mine === data) state.versions[key] = remote;
     else if (!mine || state.versions[key] === await hash(mine)) {
-      localStorage.logos = JSON.stringify({...logos(), [name]:data}); state.versions[key] = remote; pulled++;
+      await saveLogos({[name]:data}); state.versions[key] = remote; pulled++;
     }
   }
   for (const [name, data] of Object.entries(logos())) {
