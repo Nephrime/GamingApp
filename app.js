@@ -93,7 +93,7 @@ function render() {
     const mine = alive().filter(owned);
     if (!maker) {
       h = `<h1>Konsolen</h1><div class="chips"><button data-maker="@geraete">Geräte (${liveItems().length})</button>${[['@alle','Alle'],['@durch','Durchgespielt'],['@doppelt','Doppelt'],['@verkauf','Verkauf']].map(([k, t]) => `<button data-maker="${k}">${t}</button>`).join('')}</div>
-      <div class="tiles">${Object.entries(MAKERS).map(([n, [color, ps]]) => `<button class="tile" data-maker="${n}" style="color:${color}" aria-label="${n}"><span class="plate">${logos()[n] ? `<img src="${esc(logos()[n])}" alt="">` : n}</span><small>${mine.filter(g => g.copies.some(c => ps.includes(c.platform))).length} Spiele</small></button>`).join('')}</div>`;
+      <div class="tiles">${Object.entries(MAKERS).map(([n, [color, ps]]) => [n, color, mine.filter(g => g.copies.some(c => ps.includes(c.platform))).length]).sort((a, b) => b[2] - a[2]).map(([n, color, count]) => `<button class="tile" data-maker="${n}" style="color:${color}" aria-label="${n}"><span class="plate">${logos()[n] ? `<img src="${esc(logos()[n])}" alt="">` : n}</span><small>${count} Spiele</small></button>`).join('')}</div>`;
     } else if (maker === '@geraete') h = itemList();
     else {
       const special = {'@alle':['Alle Spiele', () => true], '@durch':['Durchgespielt', g => g.status === 'durch'], '@doppelt':['Doppelt', dupe], '@verkauf':['Verkauf', g => g.copies.some(c => c.forSale)]}[maker];
