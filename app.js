@@ -82,7 +82,7 @@ function render() {
   $('#top').innerHTML = `<div class="bar">${maker && tab === 'liste' ? '<button class="round" data-act="back" aria-label="Zurück">‹</button>' : gear}${sortBtn}</div>`;
   let h = '';
   if (tab === 'next') {
-    h = `<h1>Next</h1><div class="seg">${[['spielen','Spielen'],['wunsch','Wunschliste'],['pile','Pile of Shame']].map(([k, t]) => `<button data-seg="${k}" class="${seg === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    h = `<h1>Next</h1>${reminder()}<div class="seg">${[['spielen','Spielen'],['wunsch','Wunschliste'],['pile','Pile of Shame']].map(([k, t]) => `<button data-seg="${k}" class="${seg === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
     if (seg === 'spielen') {
       const playing = sorted(alive().filter(g => g.status === 'laeuft' && g.next == null));
       h += `<p class="hint">⭐ ${queue().length} Spiele</p>` + cards(queue(), playing.length ? '' : empty('star', 'Keine Spiele markiert', 'Markiere ein Spiel mit dem Stern, um es hier als Nächstes anzuzeigen.'), true);
@@ -225,6 +225,40 @@ async function setLogo(input) {
   } catch { alert('Das Logo konnte nicht gespeichert werden.'); }
 }
 
+/* Sicherung: Erinnerung, wenn seit der letzten Sicherung genug geändert wurde. */
+const REMIND_DAYS = 14, REMIND_CHANGES = 10, SNOOZE_DAYS = 3;
+const days = iso => Math.floor((Date.now() - new Date(iso)) / 864e5);
+const changed = () => games.filter(g => !localStorage.lastBackup || g.updatedAt > localStorage.lastBackup).length;
+function due() {
+  const n = changed(), last = localStorage.lastBackup;
+  if (!n || Date.now() < +(localStorage.backupSnooze || 0)) return false;
+  return last ? n >= REMIND_CHANGES || days(last) >= REMIND_DAYS : alive().length > 0;
+}
+function lastText() {
+  const last = localStorage.lastBackup;
+  if (!last) return 'Noch nie gesichert.';
+  const d = days(last), n = changed();
+  return `Letzte Sicherung: ${new Date(last).toLocaleDateString('de-DE')}${d > 0 ? ` (vor ${d} ${d === 1 ? 'Tag' : 'Tagen'})` : ''}. ${n ? `Seitdem ${n} ${n === 1 ? 'Änderung' : 'Änderungen'}.` : 'Alles gesichert.'}`;
+}
+const reminder = () => due() ? `<div class="remind"><b>Zeit für eine Sicherung</b><p>${lastText()}</p><div class="row"><button class="pill" data-act="backup">Jetzt sichern</button><button class="pill" data-act="later">Später</button></div></div>` : '';
+/* iPhone: Teilen-Menü („In Dateien sichern“). Sonst normaler Download. */
+async function backup() {
+  const stamp = now(), name = `ludostash-sicherung-${stamp.slice(0, 10)}.json`;
+  const file = new File([JSON.stringify({games, logos:logos()})], name, {type:'application/json'});
+  let shared = false;
+  if (navigator.canShare?.({files:[file]})) {
+    try { await navigator.share({files:[file]}); shared = true; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  if (!shared) {
+    const a = Object.assign(document.createElement('a'), {href:URL.createObjectURL(file), download:name});
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  localStorage.lastBackup = stamp; delete localStorage.backupSnooze;
+  if ($('#last')) $('#last').textContent = lastText();
+  if (!draft) render();
+}
+
 /* Einstellungen und Sortierung */
 function theme() {
   const t = localStorage.theme || 'schrank';
@@ -238,20 +272,21 @@ function settings() {
   <h2>Logos</h2><div class="group">${Object.keys(MAKERS).map(n => `<label class="action">${logos()[n] ? '✓' : '+'} ${n}<input type="file" accept="image/*" data-logo="${n}" hidden></label>`).join('')}</div>
   <h2>Darstellung</h2><div class="group">${pick('theme', 'Modus', [['schrank','Alter Schrank'],['system','System'],['light','Hell'],['dark','Dunkel']], localStorage.theme || 'schrank')}</div>
   <h2>Sicherung</h2><div class="group"><button class="action" id="exp">Exportieren</button><label class="action">Sicherung einlesen<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
-  <p class="hint">Deine Daten liegen nur auf diesem Gerät.</p>`);
+  <p class="hint" id="last">${lastText()}</p>
+  <p class="hint">Deine Daten liegen nur auf diesem Gerät. Speichere die Sicherung außerhalb der App, z. B. in iCloud Drive.</p>`);
   $('[name=theme]').onchange = e => { localStorage.theme = e.target.value; theme(); };
-  $('#exp').onclick = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({games})], {type:'application/json'}));
-    a.download = `ludostash-sicherung-${now().slice(0, 10)}.json`; a.click();
-  };
+  $('#exp').onclick = backup;
   $('#imp').onchange = async e => {
     try {
-      const data = JSON.parse(await e.target.files[0].text()).games;
+      const file = JSON.parse(await e.target.files[0].text()), data = file.games;
       if (!Array.isArray(data) || !data.every(g => g.id && typeof g.name === 'string' && Array.isArray(g.copies) && STATUS[g.status] && typeof g.createdAt === 'string')) throw 0;
       const have = new Map(games.map(g => [g.id, g.updatedAt]));
       const fresh = data.filter(g => !have.has(g.id) || g.updatedAt > have.get(g.id));
-      await put(fresh); await load(); closeDlg(); alert(`${fresh.length} Einträge übernommen.`);
+      await put(fresh);
+      /* Logos nur ergänzen, vorhandene bleiben. Ältere Sicherungen haben keine. */
+      const extra = Object.entries(file.logos || {}).filter(([k, v]) => MAKERS[k] && String(v).startsWith('data:image/'));
+      try { if (extra.length) localStorage.logos = JSON.stringify({...Object.fromEntries(extra), ...logos()}); } catch {}
+      await load(); closeDlg(); alert(`${fresh.length} Einträge übernommen.`);
     } catch { alert('Diese Datei ist keine gültige Sicherung.'); }
   };
 }
@@ -291,6 +326,8 @@ document.addEventListener('click', async e => {
   else if (d.act === 'cancel') leaveForm();
   else if (d.act === 'back') { maker = null; filter = ''; render(); }
   else if (d.act === 'check') scan(answer);
+  else if (d.act === 'backup') await backup();
+  else if (d.act === 'later') { localStorage.backupSnooze = Date.now() + SNOOZE_DAYS * 864e5; render(); }
   else if (d.act === 'settings') settings();
   else if (d.act === 'sort') sortMenu();
   else if (d.act === 'close') closeDlg();
