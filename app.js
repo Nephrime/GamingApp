@@ -72,7 +72,7 @@ function consoleList(mine) {
     many:(a, b) => count(b) - count(a) || byName(a, b), few:(a, b) => count(a) - count(b) || byName(a, b)}[how];
   const [color, ps] = MAKERS[maker];
   return `<h1>${maker}</h1><div class="chips"><button data-filter="*">Alle ${maker === 'PC & Andere' ? '' : maker + '-'}Spiele</button></div>
-    <div class="tiles">${[...ps].sort(order).map(p => `<button class="tile" data-filter="${esc(p)}" style="color:${color}"><span class="plate">${logos()['p:' + p] ? `<img src="${esc(logos()['p:' + p])}" alt="${esc(p)}">` : esc(p)}</span><small>${count(p)} Spiele</small></button>`).join('')}</div>`;
+    <div class="tiles">${[...ps].sort(order).map(p => (p => `<button class="tile" data-filter="${esc(p)}" style="color:${color}"><span class="plate">${logos()['p:' + p] ? `<img src="${esc(logos()['p:' + p])}" alt="${esc(p)}">` : esc(p)}</span><small>${count(p)} Spiele</small></button>`)(p) + (p === 'PC' ? steamTile(color) : '')).join('')}</div>`;
 }
 const sorted = l => l.sort((a, b) => sort === 'year' ? (b.releaseYear || 0) - (a.releaseYear || 0) : sort === 'rating' ? (b.rating || 0) - (a.rating || 0)
   : sort === 'date' ? b.createdAt.localeCompare(a.createdAt) : a.name.localeCompare(b.name, 'de'));
@@ -83,7 +83,7 @@ const same = a => a.map(x => [x, x]);
 function card(g, i, moving) {
   return `<div class="card" data-id="${esc(g.id)}">${g.photo ? `<img src="${esc(g.photo)}" alt="">` : '<div class="ph"></div>'}
   <div class="info"><b>${moving ? i + 1 + '. ' : ''}${esc(g.name)}</b>${g.subtitle ? `<small>${esc(g.subtitle)}</small>` : ''}
-  <small>${esc([...new Set(g.copies.map(c => c.platform))].join(', ') || 'Wunschzettel')}${g.copies.length > 1 ? ' · ' + g.copies.length + '×' : ''}${g.copies.length ? ' · ' + STATUS[g.status] : ''}</small></div>
+  <small>${g.digital ? ['Steam', STATUS[g.status], hours(g)].filter(Boolean).join(' · ') : `${esc([...new Set(g.copies.map(c => c.platform))].join(', ') || 'Wunschzettel')}${g.copies.length > 1 ? ' · ' + g.copies.length + '×' : ''}${g.copies.length ? ' · ' + STATUS[g.status] : ''}`}</small></div>
   ${moving ? '<div class="mv"><button data-mv="-1" aria-label="nach oben">▲</button><button data-mv="1" aria-label="nach unten">▼</button></div>' : ''}
   <button class="star ${g.next != null ? 'on' : ''}" data-star aria-label="Als Nächstes">★</button></div>`;
 }
@@ -99,7 +99,7 @@ const cards = (l, none, moving) => l.length ? `<div class="cards">${l.map((g, i)
 
 function matches() {
   const q = query.trim().toLowerCase();
-  return sorted(alive().filter(g => [g.name, g.subtitle, g.publisher, g.developer, ...g.copies.flatMap(c => [c.platform, c.barcode])]
+  return sorted(alive().filter(g => [g.name, g.subtitle, g.publisher, g.developer, g.digital, ...g.copies.flatMap(c => [c.platform, c.barcode])]
     .some(x => String(x || '').toLowerCase().includes(q))));
 }
 const results = () => query.trim() ? cards(matches(), empty('search', 'Nichts gefunden', 'Versuche einen anderen Begriff.'))
@@ -119,7 +119,7 @@ function render() {
       const playing = sorted(alive().filter(g => g.status === 'laeuft' && g.next == null));
       h += `<p class="hint">⭐ ${queue().length} Spiele</p>` + cards(queue(), playing.length ? '' : empty('star', 'Keine Spiele markiert', 'Markiere ein Spiel mit dem Stern, um es hier als Nächstes anzuzeigen.'), true);
       if (playing.length) h += '<h2>Spiele ich gerade</h2>' + cards(playing, '');
-    } else if (seg === 'wunsch') h += cards(sorted(alive().filter(g => !owned(g))), empty('star', 'Wunschzettel leer', 'Wähle beim Spiel unter „Status“ den Wunschzettel.'));
+    } else if (seg === 'wunsch') h += cards(sorted(alive().filter(g => !owned(g) && !g.digital)), empty('star', 'Wunschzettel leer', 'Wähle beim Spiel unter „Status“ den Wunschzettel.'));
     else h += cards(sorted(alive().filter(g => owned(g) && g.status === 'offen')), empty('star', 'Nichts offen', 'Alle Spiele sind angefangen.'));
   } else if (tab === 'liste') {
     const mine = alive().filter(owned);
@@ -128,6 +128,7 @@ function render() {
       <div class="tiles">${Object.entries(MAKERS).map(([n, [color, ps]]) => [n, color, mine.filter(g => g.copies.some(c => ps.includes(c.platform))).length]).sort((a, b) => shelfSort() === 'name' ? a[0].replace('Panasonic', '3DO').localeCompare(b[0].replace('Panasonic', '3DO'), 'de') : b[2] - a[2]).map(([n, color, count]) => `<button class="tile" data-maker="${n}" style="color:${color}" aria-label="${n}"><span class="plate">${logos()[n] ? `<img src="${esc(logos()[n])}" alt="">` : n}</span><small>${count} Spiele</small></button>`).join('')}</div>`;
     } else if (maker === '@geraete') h = itemList();
     else if (consoleLevel()) h = consoleList(mine);
+    else if (filter === '@steam') h = steamList();
     else {
       const special = {'@alle':['Alle Spiele', () => true], '@durch':['Durchgespielt', g => g.status === 'durch'], '@doppelt':['Doppelt', dupe], '@verkauf':['Verkauf', g => g.copies.some(c => c.forSale)], '@verliehen':['Verliehen', lent]}[maker];
       const ps = special ? [] : MAKERS[maker][1];
@@ -196,7 +197,7 @@ function itemPage(id) {
 const newCopy = (barcode = '') => ({id:uid(), platform:localStorage.lastPlatform || 'PS5', barcode, region:'PAL', condition:'Gut', completeness:'Komplett', price:'', forSale:false, askPrice:''});
 function startForm(g, barcode) {
   draft = g ? structuredClone(g) : {id:uid(), name:'', status:'offen', next:null, copies:[newCopy(barcode)], createdAt:now(), isNew:true};
-  draft.photos ||= []; draft.wish = !draft.copies.length; tab = 'neu'; render(); scrollTo(0, 0);
+  draft.photos ||= []; draft.wish = !draft.copies.length && !draft.digital; tab = 'neu'; render(); scrollTo(0, 0);
 }
 function leaveForm() { draft = null; tab = 'liste'; render(); }
 const field = (k, t, type = 'text', o = draft) => `<label><input name="${k}" type="${type}" placeholder="${t}" aria-label="${t}" value="${esc(o[k])}"></label>`;
@@ -226,12 +227,12 @@ function renderForm() {
   <h2>Weitere Bilder</h2><div class="group"><div class="photos">${g.photos.map((p, i) => `<div class="photo"><img src="${esc(p)}" alt="Foto"><button type="button" data-delphoto="${i}" aria-label="Foto entfernen">✕</button></div>`).join('')}<label class="photo add">+ Foto${file('more', 'multiple')}</label></div></div>
   <p class="hint">Rückseite, Disc, Anleitung usw.</p>
   <h2>Spiel</h2><div class="group">${field('name', 'Name')}${field('subtitle', 'Zusatz (z. B. Untertitel)')}
-  ${pick('status', 'Status', [...Object.entries(STATUS), ['wunsch','Wunschzettel']], g.wish ? 'wunsch' : g.status)}
+  ${pick('status', 'Status', [...Object.entries(STATUS), ...(g.digital ? [] : [['wunsch','Wunschzettel']])], g.wish ? 'wunsch' : g.status)}
   <label><span>Als Nächstes spielen</span><input name="isNext" type="checkbox" ${g.next != null ? 'checked' : ''}></label>
   ${pick('rating', 'Bewertung', [['','–'], ...[1,2,3,4,5].map(n => [String(n), '★'.repeat(n)])], g.rating)}
   ${field('releaseYear', 'Erscheinungsjahr', 'number')}${field('genres', 'Genres')}${field('publisher', 'Publisher')}${field('developer', 'Developer')}${field('lentTo', 'Verliehen an')}
   <label><textarea name="notes" placeholder="Notizen" aria-label="Notizen">${esc(g.notes)}</textarea></label></div>
-  <div id="ex" ${g.wish ? 'hidden' : ''}>${g.copies.map(copyHtml).join('')}
+  ${g.digital ? `<p class="hint">Aus Steam übernommen${hours(g) ? ', gespielt: ' + hours(g) : ''}.</p>` : ''}<div id="ex" ${g.wish || g.digital ? 'hidden' : ''}>${g.copies.map(copyHtml).join('')}
   <div class="group" style="margin-top:16px"><button type="button" class="action" data-act="addcopy">+ Exemplar hinzufügen</button></div></div>
   ${g.isNew ? '' : '<button type="button" class="danger" data-act="del">Spiel löschen</button>'}</form>`;
 }
@@ -264,7 +265,7 @@ async function submit() {
     g.copies = [];
   }
   if (g.copies[0]) localStorage.lastPlatform = g.copies[0].platform;
-  const twin = isNew && alive().find(x => x.name.toLowerCase() === g.name.toLowerCase() && (x.subtitle || '') === g.subtitle);
+  const twin = isNew && alive().find(x => !x.digital && x.name.toLowerCase() === g.name.toLowerCase() && (x.subtitle || '') === g.subtitle);
   if (twin && wish && !confirm(`„${twin.name}“ gibt es schon. Trotzdem auf den Wunschzettel setzen?`)) return;
   if (twin && !wish && confirm(`„${twin.name}“ gibt es schon. Als weiteres Exemplar hinzufügen?`)) g = {...twin, copies:[...twin.copies, ...g.copies]};
   await save(g); leaveForm();
@@ -310,7 +311,7 @@ function answer(code) {
    Schlüssel: Herstellername, oder 'p:' + Konsolenname. */
 let ldb, logoCache = {};
 const logos = () => logoCache;
-const isLogo = k => !!MAKERS[k] || (k.startsWith('p:') && PLATFORMS.includes(k.slice(2)));
+const isLogo = k => !!MAKERS[k] || (k.startsWith('p:') && [...PLATFORMS, 'Steam'].includes(k.slice(2)));
 function saveLogos(entries) {
   return new Promise((ok, no) => {
     const t = ldb.transaction('logos', 'readwrite');
@@ -383,7 +384,7 @@ function theme() {
 function settings() {
   const mine = alive().filter(owned), value = mine.flatMap(g => g.copies).reduce((s, c) => s + (+c.price || 0), 0);
   const done = mine.length ? Math.round(mine.filter(g => g.status === 'durch').length / mine.length * 100) : 0;
-  page('Einstellungen', `<h2>Statistik</h2><p>${mine.length} Spiele · ${done} % durchgespielt · Kaufwert ${value.toFixed(2)} €</p>
+  page('Einstellungen', `<h2>Statistik</h2><p>${mine.length} Spiele · ${done} % durchgespielt · Kaufwert ${value.toFixed(2)} €${steamGames().length ? ` · dazu ${steamGames().length} auf Steam` : ''}</p>
   <h2>Bilder</h2><div class="group"><button class="action" data-act="logos">Logos ›</button></div>
   <h2>Darstellung</h2><div class="group">${pick('theme', 'Modus', [['schrank','Alter Schrank'],['system','System'],['light','Hell'],['dark','Dunkel']], localStorage.theme || 'schrank')}</div>
   ${syncSection()}
@@ -417,7 +418,7 @@ function settings() {
 function logoPage() {
   const row = (key, name) => `<label class="action">${logos()[key] ? '✓' : '+'} ${esc(name)}<input type="file" accept="image/*" data-logo="${esc(key)}" data-name="${esc(name)}" hidden></label>`;
   page('Logos', `<p class="hint">✓ = Logo vorhanden. Antippen zum Hinzufügen oder Ersetzen.</p>` + Object.entries(MAKERS).map(([n, [, ps]]) =>
-    `<h2>${n}</h2><div class="group">${row(n, ps.length > 1 ? 'Hersteller-Logo' : 'Logo')}${ps.length > 1 ? ps.map(p => row('p:' + p, p)).join('') : ''}</div>`).join(''));
+    `<h2>${n}</h2><div class="group">${row(n, ps.length > 1 ? 'Hersteller-Logo' : 'Logo')}${ps.length > 1 ? ps.flatMap(p => p === 'PC' ? [p, 'Steam'] : [p]).map(p => row('p:' + p, p)).join('') : ''}</div>`).join(''));
   /* Zurück führt wieder zu den Einstellungen. */
   $('#dlg [data-act=close]').dataset.act = 'settings';
 }
@@ -465,6 +466,7 @@ document.addEventListener('click', async e => {
   else if (d.act === 'later') { localStorage.backupSnooze = Date.now() + SNOOZE_DAYS * 864e5; render(); }
   else if (d.act === 'settings') settings();
   else if (d.act === 'logos') logoPage();
+  else if (d.act === 'steam') steamPage();
   else if (d.act === 'sort') sortMenu();
   else if (d.act === 'close') closeDlg();
 });
@@ -474,7 +476,7 @@ document.addEventListener('change', async e => {
   const t = e.target; if (t.dataset.logo && t.files[0]) return setLogo(t);
   if (t.name === 'status' && t.closest('#f')) {
     collect();
-    if (!draft.wish && !draft.copies.length) { draft.copies = [newCopy()]; return render(); }
+    if (!draft.wish && !draft.copies.length && !draft.digital) { draft.copies = [newCopy()]; return render(); }
     $('#ex').hidden = draft.wish; const tile = $('#f .scan'); if (tile) tile.hidden = draft.wish;
     return;
   }
