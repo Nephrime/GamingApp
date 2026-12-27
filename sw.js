@@ -1,5 +1,5 @@
 // Bei jeder Änderung an der App die Version erhöhen.
-const V = 'spiele-v9';
+const V = 'spiele-v10';
 const FILES = ['./','index.html','style.css','app.js','zxing.js','manifest.webmanifest','icon-180.png','icon-512.png','holz.jpg','tuer.jpg','brett.jpg','schild.jpg','karte.jpg'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, {cache:'reload'}))))));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('spiele-') && x !== V).map(x => caches.delete(x))))));
