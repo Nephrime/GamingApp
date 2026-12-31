@@ -30,7 +30,7 @@ function put(list) {
     t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error);
   });
 }
-async function load() { games = await req(db.transaction('games').objectStore('games').getAll()); render(); }
+async function load() { games = await req(db.transaction('games').objectStore('games').getAll()); render(); setTimeout(warmCovers); }
 async function save(g) {
   g.updatedAt = now();
   try { await put([g]); } catch (e) { alert('Speichern fehlgeschlagen: ' + e); throw e; }
@@ -81,9 +81,9 @@ const options = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}" $
 const same = a => a.map(x => [x, x]);
 
 function card(g, i, moving) {
-  return `<div class="card" data-id="${esc(g.id)}">${g.photo ? `<img src="${esc(g.photo)}" alt="">` : '<div class="ph"></div>'}
+  return `<div class="card" data-id="${esc(g.id)}">${g.photo ? `<img src="${esc(g.photo)}" alt="">` : g.digital ? steamCover(g) : '<div class="ph"></div>'}
   <div class="info"><b>${moving ? i + 1 + '. ' : ''}${esc(g.name)}</b>${g.subtitle ? `<small>${esc(g.subtitle)}</small>` : ''}
-  <small>${g.digital ? ['Steam', STATUS[g.status], hours(g)].filter(Boolean).join(' · ') : `${esc([...new Set(g.copies.map(c => c.platform))].join(', ') || 'Wunschzettel')}${g.copies.length > 1 ? ' · ' + g.copies.length + '×' : ''}${g.copies.length ? ' · ' + STATUS[g.status] : ''}`}</small></div>
+  <small>${g.digital ? ['Steam', STATUS[g.status], hours(g), lastPlayed(g)].filter(Boolean).join(' · ') : `${esc([...new Set(g.copies.map(c => c.platform))].join(', ') || 'Wunschzettel')}${g.copies.length > 1 ? ' · ' + g.copies.length + '×' : ''}${g.copies.length ? ' · ' + STATUS[g.status] : ''}`}</small></div>
   ${moving ? '<div class="mv"><button data-mv="-1" aria-label="nach oben">▲</button><button data-mv="1" aria-label="nach unten">▼</button></div>' : ''}
   <button class="star ${g.next != null ? 'on' : ''}" data-star aria-label="Als Nächstes">★</button></div>`;
 }
@@ -221,7 +221,7 @@ function renderForm() {
   const g = draft;
   $('#top').innerHTML = `<div class="bar"><button class="round" data-act="cancel" aria-label="Abbrechen">✕</button><b>${g.isNew ? 'Neues Spiel' : 'Bearbeiten'}</b><button class="pill" form="f">Speichern</button></div>`;
   const file = (id, extra = '') => `<input type="file" accept="image/*" id="${id}" ${extra} hidden>`;
-  $('#view').innerHTML = `<form id="f" novalidate><h2>Bild</h2><div class="group"><div class="photos"><div class="photo">${g.photo ? `<img src="${esc(g.photo)}" alt="Cover"><button type="button" data-delphoto="cover" aria-label="Cover entfernen">✕</button>` : 'Cover'}</div>${g.copies[0] ? `<button type="button" class="scan${g.copies[0].barcode ? ' done' : ''}" data-scan="0" aria-label="Barcode scannen" ${g.wish ? 'hidden' : ''}>${I.scan}${g.copies[0].barcode ? '<i>✓</i>' : ''}</button>` : ''}</div>
+  $('#view').innerHTML = `<form id="f" novalidate><h2>Bild</h2><div class="group"><div class="photos"><div class="photo">${g.photo ? `<img src="${esc(g.photo)}" alt="Cover"><button type="button" data-delphoto="cover" aria-label="Cover entfernen">✕</button>` : g.digital ? steamCover(g) : 'Cover'}</div>${g.copies[0] ? `<button type="button" class="scan${g.copies[0].barcode ? ' done' : ''}" data-scan="0" aria-label="Barcode scannen" ${g.wish ? 'hidden' : ''}>${I.scan}${g.copies[0].barcode ? '<i>✓</i>' : ''}</button>` : ''}</div>
   <label class="action">${I.camera}Cover-Foto aufnehmen${file('shoot', 'capture="environment"')}</label>
   <label class="action">${I.list}Cover aus Mediathek wählen${file('pickc')}</label></div>
   <h2>Weitere Bilder</h2><div class="group"><div class="photos">${g.photos.map((p, i) => `<div class="photo"><img src="${esc(p)}" alt="Foto"><button type="button" data-delphoto="${i}" aria-label="Foto entfernen">✕</button></div>`).join('')}<label class="photo add">+ Foto${file('more', 'multiple')}</label></div></div>
@@ -232,7 +232,7 @@ function renderForm() {
   ${pick('rating', 'Bewertung', [['','–'], ...[1,2,3,4,5].map(n => [String(n), '★'.repeat(n)])], g.rating)}
   ${field('releaseYear', 'Erscheinungsjahr', 'number')}${field('genres', 'Genres')}${field('publisher', 'Publisher')}${field('developer', 'Developer')}${field('lentTo', 'Verliehen an')}
   <label><textarea name="notes" placeholder="Notizen" aria-label="Notizen">${esc(g.notes)}</textarea></label></div>
-  ${g.digital ? `<p class="hint">Aus Steam übernommen${hours(g) ? ', gespielt: ' + hours(g) : ''}.</p>` : ''}<div id="ex" ${g.wish || g.digital ? 'hidden' : ''}>${g.copies.map(copyHtml).join('')}
+  ${g.digital ? `<p class="hint">Aus Steam übernommen${hours(g) ? ', gespielt: ' + hours(g) : ''}${lastPlayed(g) ? ', ' + lastPlayed(g) : ''}.</p>` : ''}<div id="ex" ${g.wish || g.digital ? 'hidden' : ''}>${g.copies.map(copyHtml).join('')}
   <div class="group" style="margin-top:16px"><button type="button" class="action" data-act="addcopy">+ Exemplar hinzufügen</button></div></div>
   ${g.isNew ? '' : '<button type="button" class="danger" data-act="del">Spiel löschen</button>'}</form>`;
 }
